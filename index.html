@@ -14,7 +14,9 @@
    1) Firebase 콘솔에서 복사한 설정값을 아래 FIREBASE_CONFIG 에 붙여넣습니다.
       비워 두면(null) "체험 모드"로 동작합니다. 체험 모드는 한 컴퓨터의
       같은 브라우저 안에서만 점수가 공유됩니다(탭 여러 개로 시험할 때).
-   2) TEACHER_PIN 은 교사 화면에 들어갈 때 묻는 숫자입니다.
+   2) 교사 비밀번호는 평문 대신 솔트+해시로 확인합니다. TEACHER_PIN_SALT 와
+      TEACHER_PIN_HASH 는 아래 값 그대로 두면 되고, 비밀번호를 바꾸려면
+      SHA-256(TEACHER_PIN_SALT + 새 비밀번호)의 hex 값을 다시 계산해 넣습니다.
    ===================================================================== */
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyAgOvY1mSEwhDIqPBkbrVePsxwcvtkiGpo",
@@ -35,7 +37,8 @@ const FIREBASE_CONFIG = {
   appId: "1:123:web:abc"
 };
 */
-const TEACHER_PIN = "9602";
+const TEACHER_PIN_SALT = "eco-battle-2026-pin-v1:";
+const TEACHER_PIN_HASH = "9b4c812dceccad015a6932eebc122da609b04529be38cae8b4b53c7bf63d4ce6";
 </script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
@@ -499,7 +502,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const cleanRoom=s=>String(s||'').trim().replace(/[.#$\[\]\/]/g,'-').slice(0,20);
 
 /* ---------------- 네트워크 (Firebase 또는 체험 모드) ---------------- */
-const CFG_BROKEN=(typeof FIREBASE_CONFIG==='undefined'||typeof TEACHER_PIN==='undefined');
+const CFG_BROKEN=(typeof FIREBASE_CONFIG==='undefined'||typeof TEACHER_PIN_HASH==='undefined'||typeof TEACHER_PIN_SALT==='undefined');
 const CFG=CFG_BROKEN?null:FIREBASE_CONFIG;
 let NET_STATUS='';
 const statusSubs=[];
@@ -683,7 +686,19 @@ $('goTeacher').onclick=()=>{
 function showPin(room){
   const box=$('lobbyMsg');
   box.innerHTML='교사 비밀번호: <input id="pinIn" type="password" inputmode="numeric" style="border:1px solid var(--line);border-radius:6px;padding:4px 8px;width:110px"> <button class="btn" id="pinOk" style="padding:4px 12px">확인</button>';
-  const go=()=>{ if(!CFG_BROKEN&&$('pinIn').value===TEACHER_PIN){ AUD.init(); startTeacher(room); } else box.firstChild.textContent='비밀번호가 다릅니다. 다시 입력: '; };
+  const go=async()=>{
+    const v=$('pinIn')?$('pinIn').value:'';
+    let ok=false;
+    if(!CFG_BROKEN&&window.crypto&&crypto.subtle){
+      try{
+        const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(TEACHER_PIN_SALT+v));
+        ok=Array.from(new Uint8Array(buf),b=>b.toString(16).padStart(2,'0')).join('')===TEACHER_PIN_HASH;
+      }catch(e){ ok=false; }
+    }
+    if(ok){ AUD.init(); startTeacher(room); }
+    else if(!CFG_BROKEN&&!(window.crypto&&crypto.subtle)) box.firstChild.textContent='이 주소에서는 비밀번호를 확인할 수 없습니다. https 주소로 열어 주세요.';
+    else box.firstChild.textContent='비밀번호가 다릅니다. 다시 입력: ';
+  };
   $('pinOk').onclick=go; $('pinIn').onkeydown=e=>{if(e.key==='Enter')go()}; $('pinIn').focus();
 }
 
