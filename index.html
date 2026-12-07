@@ -138,6 +138,8 @@ button{cursor:pointer}
 .overlay{position:absolute;inset:0;display:grid;place-items:center;background:rgba(236,240,232,.82);text-align:center;padding:16px}
 .overlay h3{font-size:30px}
 .overlay p{margin:6px 0 0}
+.ovacts{margin-top:12px;display:flex;justify-content:center}
+.practice-acts{display:inline-flex;gap:6px}
 .banner{position:absolute;left:10px;right:10px;top:10px;padding:6px 12px;border-radius:8px;font-weight:700;font-size:14px;text-align:center;pointer-events:none}
 .banner.drought{background:#FFF1D6;color:#8A5200;border:1px solid var(--warn)}
 .banner.plague{background:#F4E4F3;color:#6B2E67;border:1px solid #8E4A8A}
@@ -245,6 +247,7 @@ button{cursor:pointer}
     </div>
     <div class="lobby-actions">
       <button class="btn primary" id="goStudent">학생으로 입장</button>
+      <button class="btn" id="goPractice">연습 모드</button>
       <button class="btn" id="goTeacher">교사 화면</button>
       <span class="netbadge" id="netBadge"></span>
     </div>
@@ -258,6 +261,7 @@ button{cursor:pointer}
       <li>이상적인 모양: 토끼 수가 풀 덮인 칸의 약 1/4, 늑대 수가 토끼 수의 약 1/5일 때입니다.</li>
       <li>토끼나 늑대가 사라지면 생태계가 무너진 것으로 보고 0점입니다. 방사 카드로 되살릴 수 있어요.</li>
       <li>큰 시련 3번(가뭄, 토끼 전염병, 한파)이 예고된 시각에 오고, 그 사이 20초마다 작은 시련이 찾아옵니다. 시련 일정은 모든 학생이 같습니다.</li>
+      <li>선생님이 시작하기 전에는 <b>연습 모드</b>로 혼자 3분 동안 연습할 수 있어요. 연습 점수는 기록되지 않습니다.</li>
       <li>오른쪽 위 버튼으로 배경음악과 효과음을 따로 켜고 끌 수 있습니다.</li>
       <li>환경 변화 카드는 처음에 4번 쓸 수 있고, 5초마다 1번씩 다시 생깁니다(최대 6번). 자주 개입하며 피라미드를 맞춰 보세요.</li>
     </ol>
@@ -269,6 +273,7 @@ button{cursor:pointer}
   <div class="sbar">
     <h2>초원 균형 대결</h2>
     <span class="who" id="sWho"></span>
+    <span class="practice-acts" id="prActs" hidden><button class="sndbtn" id="prRestart">연습 처음부터</button><button class="sndbtn" id="prExit">나가기</button></span>
     <span class="netbadge" id="sNet"></span>
     <span class="snd"><button class="sndbtn" id="viewBtn" hidden>3D</button><button class="sndbtn" data-snd="music">배경음악</button><button class="sndbtn" data-snd="sfx">효과음</button></span>
   </div>
@@ -296,7 +301,7 @@ button{cursor:pointer}
         <canvas id="fxc" aria-hidden="true"></canvas>
         <div class="banner" id="banner" hidden></div>
         <div class="banner collapse" id="collapseBanner" hidden></div>
-        <div class="overlay" id="overlay"><div><h3 id="ovTitle">선생님을 기다리는 중</h3><p id="ovText">선생님이 대결을 시작하면 자동으로 시작됩니다.</p></div></div>
+        <div class="overlay" id="overlay"><div><h3 id="ovTitle">선생님을 기다리는 중</h3><p id="ovText">선생님이 대결을 시작하면 자동으로 시작됩니다.</p><div class="ovacts"><button class="btn primary" id="ovBtn" hidden>다시 연습하기</button></div></div></div>
       </div>
     </div>
     <div class="col">
@@ -681,6 +686,7 @@ $('goStudent').onclick=()=>{
   AUD.init();
   startStudent(room,seat,name);
 };
+$('goPractice').onclick=()=>{ AUD.init(); startStudent(null,0,'연습',{practice:true}); };
 $('goTeacher').onclick=()=>{
   const room=cleanRoom($('inRoom').value);
   if(!room){$('lobbyMsg').textContent='교사 화면도 방 코드가 필요합니다. 학생들에게 알려 줄 코드를 먼저 적어 주세요.';return}
@@ -968,9 +974,11 @@ function makeView3D(frame,W,H){
 }
 
 /* ---------------- 학생 ---------------- */
-function startStudent(room,seat,name){
+function startStudent(room,seat,name,opt){
+  const PR=!!(opt&&opt.practice);
   $('lobby').hidden=true; $('student').hidden=false;
-  $('sWho').textContent=`방 ${room} / ${seat}번 ${name}`; badge($('sNet'));
+  if(PR){ $('sWho').textContent='혼자 연습하는 중 (점수는 기록되지 않아요)'; const nb=$('sNet'); nb.textContent='연습 모드'; nb.className='netbadge demo'; $('prActs').hidden=false; }
+  else { $('sWho').textContent=`방 ${room} / ${seat}번 ${name}`; badge($('sNet')); }
   const fc=$('field'),fx=fc.getContext('2d'),fxc=$('fxc'),fxx=fxc.getContext('2d');
   let FX=[],SNOW=[],SPORE=[],lastFxNow=0;
   let V3=null,V3on=false;
@@ -1175,14 +1183,15 @@ function startStudent(room,seat,name){
     const put=(img,o,sz)=>{const cx=(o.x+.5)*cell,cy=(o.y+.5)*cell; if((o.f||1)<0){fx.save();fx.translate(cx,cy);fx.scale(-1,1);fx.drawImage(img,-sz/2,-sz/2,sz,sz);fx.restore();} else fx.drawImage(img,cx-sz/2,cy-sz/2,sz,sz);};
     for(const r of S.R)put(SPR.rabbit,r,cell*1.45); for(const w of S.Wf)put(SPR.wolf,w,cell*1.75);
   }
-  function overlay(t,p){$('overlay').hidden=!t; if(t){$('ovTitle').textContent=t;$('ovText').textContent=p||''}}
+  function overlay(t,p){$('overlay').hidden=!t; $('ovBtn').hidden=true; if(t){$('ovTitle').textContent=t;$('ovText').textContent=p||''}}
   function send(force){
+    if(PR) return;
     const now=performance.now(); if(!force&&now-lastSend<1000)return; lastSend=now;
     const {g,r,w}=counts();
     NET.setPlayer(room,seat,{name,score,b:Math.round(balanceOf(g,r,w)*100)/100,g,r,w,st:state==='play'&&(!r||!w)?'collapse':state,round:roundId,tok:tokens,at:NET.now()});
   }
 
-  NET.onRound(room,v=>{
+  const onRoundV=v=>{
     round=v;
     if(!v||v.state==='idle'){ if(state!=='wait'){state='wait';} AUD.stopMusic(); AUD.windOff(); curBig=null; roundId=null; overlay('선생님을 기다리는 중','선생님이 대결을 시작하면 자동으로 시작됩니다.'); renderCards(); send(true); return; }
     if(v.id!==roundId){ // 새 라운드
@@ -1192,8 +1201,17 @@ function startStudent(room,seat,name){
       state='ready'; draw(); updPyr(); renderCards();
     }
     if(v.state==='end'&&state!=='done'){ finish(); }
-  });
-  NET.onPlayers(room,ps=>{
+  };
+  function practiceStart(){
+    AUD.stopMusic(); AUD.windOff(); state='wait';
+    onRoundV({id:'p'+Date.now(),seed:(Math.random()*1e9)|0,startAt:NET.now()+3000,duration:180,state:'run'});
+    $('sRank').textContent='연습'; $('banner').hidden=true;
+  }
+  if(PR){
+    $('ovBtn').onclick=practiceStart; $('prRestart').onclick=practiceStart; $('prExit').onclick=()=>location.reload();
+    setTimeout(practiceStart,0);
+  } else NET.onRound(room,onRoundV);
+  if(!PR) NET.onPlayers(room,ps=>{
     if(!roundId)return;
     const list=Object.entries(ps).filter(([k,p])=>p&&p.round===roundId).map(([k,p])=>({seat:+k,score:p.score||0})).sort((a,b)=>b.score-a.score);
     const i=list.findIndex(p=>p.seat===seat); myRank=i>=0?(i+1)+'/'+list.length:'-'; $('sRank').textContent=myRank;
@@ -1234,7 +1252,7 @@ function startStudent(room,seat,name){
   function updScoreDisp(){
     if(scoreDisp!==score){ const d=score-scoreDisp; scoreDisp=Math.abs(d)<2?score:scoreDisp+d*.22; $('sScore').textContent=nf(scoreDisp); }
   }
-  function finish(){ if(state!=='done'){ AUD.stopMusic(); AUD.windOff(); AUD.play('end'); } curBig=null; state='done'; send(true); renderCards(); $('sScore').textContent=nf(score); scoreDisp=score; overlay('대결 종료!',`최종 점수 ${nf(score)}점`); $('banner').hidden=true; }
+  function finish(){ if(state!=='done'){ AUD.stopMusic(); AUD.windOff(); AUD.play('end'); } curBig=null; state='done'; send(true); renderCards(); $('sScore').textContent=nf(score); scoreDisp=score; overlay(PR?'연습 끝!':'대결 종료!',`최종 점수 ${nf(score)}점`); if(PR) $('ovBtn').hidden=false; $('banner').hidden=true; }
 
   function loop(){
     if(round&&roundId&&(state==='ready'||state==='play')){
